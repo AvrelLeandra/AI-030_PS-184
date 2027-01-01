@@ -8,6 +8,137 @@ from datetime import date, timedelta
 
 JOB_CARD_APPLICATION_LIMIT = 15
 
+# --------------------------------------------------
+# REGISTER HOUSEHOLD
+# --------------------------------------------------
+
+def register_household(command, state):
+
+    household_id = command.get("household_id")
+
+    # Check whether household ID was provided
+    if not household_id:
+        raise ValueError("Household ID is required.")
+
+    # Check whether household already exists
+    if household_id in state["households"]:
+        raise ValueError("Household already exists.")
+
+    # Create household record
+    household = {
+        "household_id": household_id,
+        "village_id": command.get("village_id"),
+        "block_id": command.get("block_id"),
+        "gram_panchayat_id": command.get("gram_panchayat_id"),
+
+        "category": command.get("category", "OTHER"),
+        "women_headed": command.get("women_headed", False),
+        "has_disability": command.get("has_disability", False),
+        "forest_rights_st": command.get("forest_rights_st", False),
+
+        "members": {}
+    }
+
+    # Store household in the main state dictionary
+    state["households"][household_id] = household
+
+    return household
+
+# --------------------------------------------------
+# ADD MEMBER TO HOUSEHOLD
+# --------------------------------------------------
+
+def add_member(command, state):
+
+    household_id = command.get("household_id")
+    member_id = command.get("member_id")
+
+    # Check whether household exists
+    if household_id not in state["households"]:
+        raise ValueError("Household does not exist.")
+
+    # Check whether member ID was provided
+    if not member_id:
+        raise ValueError("Member ID is required.")
+
+    household = state["households"][household_id]
+
+    # Check for duplicate member ID
+    if member_id in household["members"]:
+        raise ValueError("Member already exists in this household.")
+
+    name = command.get("name")
+    date_of_birth = command.get("date_of_birth")
+    gender = command.get("gender")
+
+    # Validate required details
+    if not name:
+        raise ValueError("Member name is required.")
+
+    if not date_of_birth:
+        raise ValueError("Date of birth is required.")
+
+    if gender not in ["M", "F", "OTHER"]:
+        raise ValueError("Invalid gender.")
+
+    # Convert date of birth into a date object
+    try:
+        date_of_birth = date.fromisoformat(date_of_birth)
+    except (ValueError, TypeError):
+        raise ValueError("Invalid date of birth.")
+
+    # Prevent future dates of birth
+    if date_of_birth > date.today():
+        raise ValueError("Date of birth cannot be in the future.")
+
+    # Create member record
+    member = {
+        "member_id": member_id,
+        "household_id": household_id,
+        "name": name,
+        "date_of_birth": date_of_birth,
+        "gender": gender,
+        "is_household_head": command.get("is_household_head", False),
+        "active": True
+    }
+
+    # Store member inside the household
+    household["members"][member_id] = member
+
+    return member
+
+# --------------------------------------------------
+# CHECK MEMBER AGE
+# --------------------------------------------------
+
+def get_member_age(member, check_date):
+
+    if isinstance(check_date, str):
+        check_date = date.fromisoformat(check_date)
+
+    date_of_birth = member["date_of_birth"]
+
+    if isinstance(date_of_birth, str):
+        date_of_birth = date.fromisoformat(date_of_birth)
+
+    age = check_date.year - date_of_birth.year
+
+    # Adjust age if birthday has not occurred yet
+    if (check_date.month, check_date.day) < (
+        date_of_birth.month,
+        date_of_birth.day
+    ):
+        age -= 1
+
+    return age
+
+
+def is_adult_member(member, check_date):
+
+    age = get_member_age(member, check_date)
+
+    return age >= 18
+
 
 # --------------------------------------------------
 # CONVERT STRING INTO DATE
