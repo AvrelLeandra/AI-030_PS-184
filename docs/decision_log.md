@@ -92,3 +92,23 @@ These decisions are implementation interpretations of the assignment requirement
 **Implementation:** `wage_engine.py`
 
 **Testing:** `tests/test_wage_engine.py`
+
+
+## D-15: Unemployment Allowance Calculation
+
+**Decision:**
+
+1. Unemployment allowance begins on the day after the 15-day work guarantee deadline.
+2. The first 30 allowance days are paid at 25% of the notified daily wage.
+3. From the 31st allowance day, the rate increases to 50%.
+4. The 30-day threshold is maintained separately for each worker under each individual demand.
+5. Allowance stops when work is provided, the demand ends, or household employment entitlement is exhausted.
+6. Work provided after the deadline stops allowance from the allocation date onward.
+7. OPEN demands can be calculated up to the supplied calculation date.
+8. CLOSED demands require an explicit demand end date.
+9. Repeated calculations must not create duplicate allowance records.
+10. Allowance records are maintained separately from employment attendance and do not consume employment entitlement.
+
+**Implementation:** `allowance_engine.py`
+
+**Tests:** `tests/test_allowance_engine.py`
