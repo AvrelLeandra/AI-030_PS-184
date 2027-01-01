@@ -31,8 +31,13 @@ class TestWorkManagement(unittest.TestCase):
             "gram_panchayat_id": "GP001",
             "site": "Road Construction",
             "approval_date": "2026-05-10",
-            "daily_capacity": 20,
+             "daily_capacity": 20,
             "distance_km": 4,
+
+            # Schedule of Rates details
+            "sor_task_quantity": 10,
+            "sor_unit": "cubic_metres",
+
             "estimated_labour_cost": 60000,
             "estimated_material_cost": 40000
         }
@@ -344,6 +349,8 @@ class TestWorkManagement(unittest.TestCase):
             "distance_km": 3,
             "estimated_labour_cost": 10000,
             "estimated_material_cost": 20000,
+            "sor_task_quantity": 10,
+            "sor_unit": "cubic_metres",
         }
 
         with self.assertRaises(ValueError):
@@ -363,6 +370,8 @@ class TestWorkManagement(unittest.TestCase):
             "distance_km": 3,
             "estimated_labour_cost": 20000,
             "estimated_material_cost": 10000,
+            "sor_task_quantity": 10,
+            "sor_unit": "cubic_metres",
         }
 
         result = register_work(second_work, self.state)
@@ -382,11 +391,79 @@ class TestWorkManagement(unittest.TestCase):
             "distance_km": 3,
             "estimated_labour_cost": 20000,
             "estimated_material_cost": 10000,
+            "sor_task_quantity": 10,
+            "sor_unit": "cubic_metres",
         }
 
         result = register_work(second_work, self.state)
 
         self.assertEqual(result["financial_year"], "2027-2028")
+        
+    # --------------------------------------------------
+    # SCHEDULE OF RATES VALIDATION
+    # --------------------------------------------------
+
+    def test_missing_sor_task_quantity(self):
+
+        self.command.pop("sor_task_quantity")
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_zero_sor_task_quantity(self):
+
+        self.command["sor_task_quantity"] = 0
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_negative_sor_task_quantity(self):
+
+        self.command["sor_task_quantity"] = -5
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_invalid_sor_task_quantity(self):
+
+        self.command["sor_task_quantity"] = "invalid"
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_missing_sor_unit(self):
+
+        self.command.pop("sor_unit")
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_empty_sor_unit(self):
+
+        self.command["sor_unit"] = "   "
+
+        with self.assertRaises(ValueError):
+
+            register_work(self.command, self.state)
+
+    def test_sor_details_are_saved(self):
+
+        result = register_work(self.command, self.state)
+
+        self.assertEqual(
+            result["sor_task_quantity"],
+            Decimal("10")
+        )
+
+        self.assertEqual(
+            result["sor_unit"],
+            "cubic_metres"
+        )
 
     # --------------------------------------------------
     # GET WORK BY ID

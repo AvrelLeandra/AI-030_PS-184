@@ -120,6 +120,38 @@ def register_work(command, state):
     if not isinstance(approval_date, date):
         raise ValueError("Invalid approval date.")
 
+
+    # --------------------------------------------------
+    # GET SCHEDULE OF RATES (SOR) DETAILS
+    # --------------------------------------------------
+
+    sor_task_quantity = command.get("sor_task_quantity")
+
+    if sor_task_quantity is None:
+        raise ValueError("SOR task quantity is required.")
+
+
+    try:
+        sor_task_quantity = Decimal(str(sor_task_quantity))
+
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError("Invalid SOR task quantity.")
+
+    # SOR task quantity must be positive and finite
+    if (
+        not sor_task_quantity.is_finite()
+        or sor_task_quantity <= 0
+    ):
+        raise ValueError("SOR task quantity must be positive.")
+
+    # Get the measurement unit
+    sor_unit = command.get("sor_unit")
+
+    if not isinstance(sor_unit, str) or not sor_unit.strip():
+        raise ValueError("SOR measurement unit is required.")
+
+    sor_unit = sor_unit.strip()
+    
     # Get daily capacity
     daily_capacity = command.get("daily_capacity")
 
@@ -220,6 +252,8 @@ def register_work(command, state):
         "daily_capacity": daily_capacity,
         "distance_km": distance_km,
         "distance_band": distance_band,
+        "sor_task_quantity": sor_task_quantity,
+        "sor_unit": sor_unit,
         "estimated_labour_cost": estimated_labour_cost,
         "estimated_material_cost": estimated_material_cost,
         "material_ratio": material_ratio,

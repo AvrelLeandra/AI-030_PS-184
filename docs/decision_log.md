@@ -61,3 +61,13 @@ Approved work must keep the cumulative material cost at or below 40% of total es
 ## Notes
 
 These decisions are implementation interpretations of the assignment requirements. They will be checked against the final implementation and tests.
+
+### D-13: SOR Details Stored During Work Registration
+
+**Decision:** Each WORK_REGISTER command must provide a positive SOR task quantity and a non-empty SOR unit.
+
+**Reason:** The wage engine requires the approved work's SOR task quantity to calculate output-based wages. The official problem statement specifies the wage formula but does not provide a predefined SOR table or command schema.
+
+**Implementation:** The SOR task quantity and unit are validated and stored in the work record.
+
+**Note:** Actual SOR quantities and units will be confirmed or adjusted when sample data is provided.
