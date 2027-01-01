@@ -1,5 +1,6 @@
 
 from datetime import date, timedelta
+from entitlement import recalculate_household_funding
 
 
 # --------------------------------------------------
@@ -212,6 +213,7 @@ def add_allocation_to_muster(muster_id, allocation_id, state):
     return attendance[allocation_id]
 
 
+
 def record_attendance(muster_id, allocation_id, attendance_status, state):
     """
     Record whether a worker was present or absent
@@ -222,19 +224,23 @@ def record_attendance(muster_id, allocation_id, attendance_status, state):
     2. Attendance can only be recorded once.
     3. A worker cannot attend two musters on the same day.
     4. A worker cannot work more than six days in a week.
+    5. Household entitlement is recalculated for PRESENT attendance.
     """
 
     # Find the muster roll.
+
     muster_roll = state.get("muster_rolls", {}).get(muster_id)
 
     if muster_roll is None:
         raise ValueError("Muster roll does not exist.")
 
     # Attendance can only be recorded in an open muster.
+
     if muster_roll.get("status") != "OPEN":
         raise ValueError("Muster roll is not open.")
 
     # Find the allocation inside this muster.
+
     attendance = muster_roll.get("attendance", {})
 
     attendance_record = attendance.get(allocation_id)
@@ -243,26 +249,37 @@ def record_attendance(muster_id, allocation_id, attendance_status, state):
         raise ValueError("Allocation is not registered in this muster.")
 
     # Only PRESENT and ABSENT are accepted.
+
     if attendance_status not in ["PRESENT", "ABSENT"]:
         raise ValueError("Invalid attendance status.")
 
     # Prevent attendance from being recorded twice.
+
     if attendance_record.get("attendance_status") != "NOT_RECORDED":
         raise ValueError("Attendance has already been recorded.")
 
-    # We only perform workday checks when the worker is present.
+    # Perform workday checks only when the worker is PRESENT.
+
     if attendance_status == "PRESENT":
 
         member_id = attendance_record["member_id"]
-        work_date = attendance_record["work_date"]
+
+        work_date = convert_to_date(
+            attendance_record["work_date"]
+        )
 
         # Find the Monday and Sunday of this week.
-        week_start = work_date - timedelta(days=work_date.weekday())
+
+        week_start = work_date - timedelta(
+            days=work_date.weekday()
+        )
+
         week_end = week_start + timedelta(days=6)
 
         present_dates = set()
 
         # Check attendance across all muster rolls.
+
         for existing_muster in state.get("muster_rolls", {}).values():
 
             for existing_record in existing_muster.get("attendance", {}).values():
@@ -278,71 +295,100 @@ def record_attendance(muster_id, allocation_id, attendance_status, state):
                 )
 
                 # A worker cannot attend two musters on the same day.
+
                 if existing_date == work_date:
                     raise ValueError(
                         "Worker is already present in another muster on this date."
                     )
 
                 # Count unique days on which the worker was present.
+
                 if week_start <= existing_date <= week_end:
                     present_dates.add(existing_date)
 
         # A worker can work a maximum of six days per week.
+
         if len(present_dates) >= MAX_WORK_DAYS_PER_WEEK:
             raise ValueError(
                 "Worker has already reached the six-day weekly work limit."
             )
 
     # Save the attendance status.
+    # This applies to both PRESENT and ABSENT attendance.
+
     attendance_record["attendance_status"] = attendance_status
+
+    # Recalculate household entitlement only for PRESENT attendance.
+
+    if attendance_status == "PRESENT":
+
+        recalculate_household_funding(
+            attendance_record["household_id"],
+            state
+        )
+
+    # Return the updated attendance record for both statuses.
 
     return attendance_record
 
 
+
+
 def record_measured_output(muster_id, allocation_id, measured_output, state):
     """
-    Record the measured output completed by a worker.
+    Record the measured work output of a worker.
 
-    Output must be a valid, non-negative number.
-    Measurement can only be recorded for a worker
-    whose attendance has been marked PRESENT.
+    Output can only be recorded when:
+    1. The muster roll exists and is open.
+    2. The allocation is registered in the muster.
+    3. The worker is marked PRESENT.
+    4. The measured output is a valid non-negative number.
     """
 
     from decimal import Decimal, InvalidOperation
 
     # Find the muster roll.
+
     muster_roll = state.get("muster_rolls", {}).get(muster_id)
 
     if muster_roll is None:
         raise ValueError("Muster roll does not exist.")
 
-    # Measurement can only be recorded in an open muster.
+    # Measurements can only be recorded in an open muster.
+
     if muster_roll.get("status") != "OPEN":
         raise ValueError("Muster roll is not open.")
 
     # Find the attendance record.
+
     attendance = muster_roll.get("attendance", {})
+
     attendance_record = attendance.get(allocation_id)
 
     if attendance_record is None:
         raise ValueError("Allocation is not registered in this muster.")
 
-    # Worker must be present to receive a measurement.
+    # Output can only be recorded for a PRESENT worker.
+
     if attendance_record.get("attendance_status") != "PRESENT":
-        raise ValueError("Measurement can only be recorded for a present worker.")
+        raise ValueError("Cannot record output for an absent worker.")
 
-    # Convert measurement into Decimal for accurate calculations.
+    # Convert the measured output into a Decimal.
+
     try:
-        measured_output = Decimal(str(measured_output))
-    except (InvalidOperation, ValueError, TypeError):
-        raise ValueError("Measured output must be a valid number.")
+        output = Decimal(str(measured_output))
 
-    # Reject negative, infinite and invalid values.
-    if not measured_output.is_finite() or measured_output < 0:
-        raise ValueError("Measured output cannot be negative or invalid.")
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError("Invalid measured output.")
+
+    # Reject negative, infinite and NaN values.
+
+    if not output.is_finite() or output < 0:
+        raise ValueError("Measured output must be a non-negative finite number.")
 
     # Save the measured output.
-    attendance_record["measured_output"] = measured_output
+
+    attendance_record["measured_output"] = output
 
     return attendance_record
 
@@ -350,37 +396,36 @@ def record_measured_output(muster_id, allocation_id, measured_output, state):
 
 def close_muster_roll(muster_id, state):
     """
-    Close a muster roll after attendance has been recorded
-    for every registered allocation.
-
-    A closed muster cannot be edited further.
+    Close a muster roll after all attendance
+    records have been completed.
     """
 
     # Find the muster roll.
+
     muster_roll = state.get("muster_rolls", {}).get(muster_id)
 
     if muster_roll is None:
         raise ValueError("Muster roll does not exist.")
 
-    # Check whether the muster is already closed.
+    # Prevent closing an already closed muster.
+
     if muster_roll.get("status") == "CLOSED":
         raise ValueError("Muster roll is already closed.")
 
     # Only an open muster can be closed.
-    if muster_roll.get("status") != "OPEN":
-        raise ValueError("Muster roll cannot be closed.")
 
-    # Check that attendance has been recorded
-    # for every registered allocation.
+    if muster_roll.get("status") != "OPEN":
+        raise ValueError("Invalid muster roll status.")
+
+    # Check that all attendance has been recorded.
+
     for attendance_record in muster_roll.get("attendance", {}).values():
 
         if attendance_record.get("attendance_status") == "NOT_RECORDED":
-            raise ValueError(
-                "Cannot close muster. Attendance is still pending."
-            )
+            raise ValueError("Attendance is still pending")
 
-    # Change the muster status.
+    # Update the muster roll status.
+
     muster_roll["status"] = "CLOSED"
 
     return muster_roll
-

@@ -470,6 +470,16 @@ class TestRecordAttendance(unittest.TestCase):
 
     def setUp(self):
         self.state = {
+            "households": {
+                "H1": {
+                    "household_id": "H1",
+                    "block_id": "B1",
+                    "category": "OTHER",
+                    "forest_rights_st": False
+                }
+            },
+
+            "drought_notifications": {},
             "works": {
                 "W1": {
                     "work_id": "W1",
