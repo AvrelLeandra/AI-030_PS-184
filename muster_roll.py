@@ -393,11 +393,13 @@ def record_measured_output(muster_id, allocation_id, measured_output, state):
     return attendance_record
 
 
-
-def close_muster_roll(muster_id, state):
+def close_muster_roll(muster_id, state, closure_date=None):
     """
     Close a muster roll after all attendance
     records have been completed.
+
+    The actual closure date is stored so that
+    the payment deadline can be calculated later.
     """
 
     # Find the muster roll.
@@ -422,10 +424,35 @@ def close_muster_roll(muster_id, state):
     for attendance_record in muster_roll.get("attendance", {}).values():
 
         if attendance_record.get("attendance_status") == "NOT_RECORDED":
-            raise ValueError("Attendance is still pending")
+            raise ValueError("Attendance is still pending.")
+
+    # Validate the closure date if one was supplied.
+
+    if closure_date is not None:
+
+        try:
+            closure_date = convert_to_date(closure_date)
+
+        except (ValueError, TypeError):
+            raise ValueError("Invalid muster closure date.")
+
+        if not isinstance(closure_date, date):
+            raise ValueError("Invalid muster closure date.")
+
+        # The muster cannot close before its scheduled end date.
+
+        if closure_date < muster_roll["end_date"]:
+            raise ValueError(
+                "Muster cannot be closed before its scheduled end date."
+            )
+
+    # Store the actual closure date.
+
+    muster_roll["closed_date"] = closure_date
 
     # Update the muster roll status.
 
     muster_roll["status"] = "CLOSED"
 
     return muster_roll
+
