@@ -71,3 +71,24 @@ These decisions are implementation interpretations of the assignment requirement
 **Implementation:** The SOR task quantity and unit are validated and stored in the work record.
 
 **Note:** Actual SOR quantities and units will be confirmed or adjusted when sample data is provided.
+
+
+## D-14: Group Measurement and Wage Calculation
+
+**Decision:** Group measurements are recorded against a muster roll and shared equally among the participating workers.
+
+**Reasoning and rules:**
+- Every worker included in a group measurement must have PRESENT attendance on the same work date.
+- Each allocation can belong to only one measurement.
+- Every PRESENT worker in a muster must have a recorded group measurement before muster wages can be calculated.
+- Worker output is calculated by dividing total group output equally among participating workers.
+- Base wages are calculated using the approved work's SOR task quantity and the notified daily wage of ₹370.
+- Base wages are capped at ₹370 per worker-day.
+- Worksites more than 5 km away receive an additional 10%, subject to a maximum of ₹407 per worker-day.
+- Worker-day wages are rounded to paise using ROUND_HALF_UP.
+- Muster wage totals are rounded to the nearest rupee using ROUND_HALF_UP.
+- STATE_FUNDED attendance is recorded but excluded from scheme-funded wage calculations.
+
+**Implementation:** `wage_engine.py`
+
+**Testing:** `tests/test_wage_engine.py`
