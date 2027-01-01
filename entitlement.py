@@ -118,3 +118,191 @@ def get_limit(household, work_date, state):
     # return the normal entitlement.
 
     return NORMAL_ENTITLEMENT
+
+
+# --------------------------------------------------
+# GET HOUSEHOLD EMPLOYMENT DAYS ALREADY USED
+# --------------------------------------------------
+
+
+def get_used_days(household_id, work_date, state):
+    """
+    Count the number of scheme-funded workdays
+    used by a household in a financial year.
+
+    Only PRESENT attendance marked SCHEME_FUNDED
+    consumes the household's entitlement.
+    """
+
+    work_date = convert_to_date(work_date)
+    financial_year = get_financial_year(work_date)
+
+    used_days = 0
+
+    muster_rolls = state.get("muster_rolls", {})
+
+    for muster in muster_rolls.values():
+
+        attendance_records = muster.get("attendance", {})
+
+        for attendance in attendance_records.values():
+
+            if attendance.get("household_id") != household_id:
+                continue
+
+            if attendance.get("attendance_status") != "PRESENT":
+                continue
+
+            if attendance.get("funding_status") != "SCHEME_FUNDED":
+                continue
+
+            attendance_date = convert_to_date(
+                attendance["work_date"]
+            )
+
+            attendance_financial_year = get_financial_year(
+                attendance_date
+            )
+
+            if attendance_financial_year == financial_year:
+                used_days += 1
+
+    return used_days
+
+
+
+# --------------------------------------------------
+# GET HOUSEHOLD REMAINING ENTITLEMENT
+# --------------------------------------------------
+
+def get_remaining_days(household, work_date, state):
+    """
+    Calculate how many employment days remain for
+    a household in the given financial year.
+
+    Remaining days cannot be negative.
+    """
+
+    # Get the household's applicable annual limit.
+    entitlement_limit = get_limit(
+        household,
+        work_date,
+        state
+    )
+
+    # Calculate how many days have already been used.
+    used_days = get_used_days(
+        household["household_id"],
+        work_date,
+        state
+    )
+
+    # Calculate the remaining entitlement.
+    remaining_days = entitlement_limit - used_days
+
+    # Do not return a negative number.
+    if remaining_days < 0:
+        remaining_days = 0
+
+    return remaining_days
+
+
+def recalculate_household_funding(household_id, state):
+    """
+    Recalculate funding status for all PRESENT attendance
+    records belonging to a household.
+
+    Attendance is processed chronologically so that
+    entitlement is assigned according to the actual
+    dates on which workers attended.
+
+    Each financial year is calculated separately.
+    """
+
+    households = state.get("households", {})
+
+    # Check whether the household exists.
+
+    household = households.get(household_id)
+
+    if household is None:
+        raise ValueError("Household does not exist.")
+
+    attendance_entries = []
+
+    muster_rolls = state.get("muster_rolls", {})
+
+    # Collect all PRESENT attendance for this household.
+
+    for muster_id, muster in muster_rolls.items():
+
+        attendance_records = muster.get("attendance", {})
+
+        for allocation_id, attendance in attendance_records.items():
+
+            if attendance.get("household_id") != household_id:
+                continue
+
+            if attendance.get("attendance_status") != "PRESENT":
+                continue
+
+            work_date = convert_to_date(
+                attendance["work_date"]
+            )
+
+            attendance_entries.append(
+                (
+                    work_date,
+                    muster_id,
+                    allocation_id,
+                    attendance
+                )
+            )
+
+    # Sort attendance from oldest date to newest date.
+    # Muster ID and allocation ID break ties consistently.
+
+    attendance_entries.sort(
+        key=lambda entry: (
+            entry[0],
+            entry[1],
+            entry[2]
+        )
+    )
+
+    # Track scheme-funded days separately for each
+    # financial year.
+
+    used_days_by_year = {}
+
+    # Assign funding status to each attendance record.
+
+    for work_date, muster_id, allocation_id, attendance in attendance_entries:
+
+        financial_year = get_financial_year(work_date)
+
+        if financial_year not in used_days_by_year:
+            used_days_by_year[financial_year] = 0
+
+        # Find the entitlement limit applicable
+        # on this particular attendance date.
+
+        entitlement_limit = get_limit(
+            household,
+            work_date,
+            state
+        )
+
+        # Check whether entitlement is still available.
+
+        if used_days_by_year[financial_year] < entitlement_limit:
+
+            attendance["funding_status"] = "SCHEME_FUNDED"
+
+            used_days_by_year[financial_year] += 1
+
+        else:
+
+            attendance["funding_status"] = "STATE_FUNDED"
+
+    return used_days_by_year
