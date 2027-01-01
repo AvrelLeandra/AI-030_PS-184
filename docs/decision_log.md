@@ -112,3 +112,14 @@ These decisions are implementation interpretations of the assignment requirement
 **Implementation:** `allowance_engine.py`
 
 **Tests:** `tests/test_allowance_engine.py`
+
+### D-16 — Complete Wage Payment and Delayed-Payment Compensation
+
+- A payment can be recorded only for a CLOSED muster roll with a recorded closure date.
+- The payment deadline is 15 calendar days after muster closure. Payment on the deadline is considered timely.
+- From the following day, delayed-payment compensation is calculated at 0.05% of the scheme wages due per late day.
+- Compensation uses a simple, non-compounding calculation and is rounded to paise using `ROUND_HALF_UP`.
+- Each muster roll can have one complete payment record. Partial payments are not supported because the project requirements do not specify them.
+- The payment record stores worker-level wage results, scheme wages due, compensation, late days, payment deadline, payment date, and total paid.
+- Implementation: `payment_engine.py`
+- Tests: `tests/test_payment_engine.py`
